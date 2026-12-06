@@ -530,6 +530,11 @@ namespace Assets.Scripts.GraphicCustoms
                     gUIStyle.alignment = TextAnchor.UpperCenter;
                     break;
             }
+            if (type != 4 && (color.r + color.g + color.b) > 1.25f)
+            {
+                gUIStyle.normal.textColor = new Color(0f, 0f, 0f, 0.72f);
+                g.drawString(st, (int)num + 1, (int)num2 + 1, gUIStyle);
+            }
             gUIStyle.normal.textColor = color;
             g.drawString(st, (int)num, (int)num2, gUIStyle);
         }

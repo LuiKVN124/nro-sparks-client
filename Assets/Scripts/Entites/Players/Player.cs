@@ -772,6 +772,9 @@ namespace Assets.Scripts.Entites.Players
             }
             this.skillPaint = paint;
             SetStatus(PlayerStatus.ACTION);
+            int soundSkillId = (Equals(me) && mySkill != null && mySkill.template != null) ? mySkill.template.id : -1;
+            float soundVol = Equals(me) ? 1f : 0.45f;
+            SoundMn.PlaySkillSound(soundSkillId, paint.id, gender, soundVol);
             if (monsterFocus != null)
             {
                 monsterFocus.dir = x > monsterFocus.x ? 1 : -1;

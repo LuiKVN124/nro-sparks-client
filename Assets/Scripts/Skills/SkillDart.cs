@@ -255,6 +255,10 @@ namespace Assets.Scripts.Skills
                 }
                 if ((isExplode && !isLine) || template.bullet.icon.Count == 0)
                 {
+                    if (isExplode && template.bullet.icon.Count > 0)
+                    {
+                        SoundMn.explodeKame();
+                    }
                     status = 1;
                     if (player.Equals(Player.me))
                     {

@@ -58,8 +58,8 @@ public static class SparksCloudBuild
         PlayerSettings.productName = "NRO SPARKS";
         PlayerSettings.SetScriptingBackend(BuildTargetGroup.Standalone, ScriptingImplementation.Mono2x);
         PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
-        PlayerSettings.defaultScreenWidth = 1024;
-        PlayerSettings.defaultScreenHeight = 600;
+        PlayerSettings.defaultScreenWidth = 1280;
+        PlayerSettings.defaultScreenHeight = 720;
         PlayerSettings.resizableWindow = true;
         PlayerSettings.runInBackground = true;
 

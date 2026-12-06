@@ -124,8 +124,13 @@ namespace Assets.Scripts.Screens
                 }
                 wB += 872;
             }
-            MyFont.text_white.DrawString(g, ServerManager.LINKWEB, w - 2, 0, 1);
-            MyFont.text_white.DrawString(g, "version " + ServerManager.VERSION, w - 2, 30, 1);
+            // Sleek dark glass badge for portal URL & HD version
+            g.SetColor(0x0b1224, 0.72f);
+            g.FillRect(w - 310, 6, 302, 54);
+            g.SetColor(0xffb838, 0.85f);
+            g.drawRect(w - 310, 6, 302, 54);
+            MyFont.text_yellow.DrawString(g, "NRO SPARKS HD · " + ServerManager.VERSION, w - 16, 12, 1);
+            MyFont.text_small_white.DrawString(g, ServerManager.LINKWEB.Replace("https://", ""), w - 16, 36, 1);
         }
 
     }

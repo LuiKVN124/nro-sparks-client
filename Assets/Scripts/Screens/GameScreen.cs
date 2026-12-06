@@ -968,16 +968,20 @@ namespace Assets.Scripts.Screens
                 return;
             }
             int per = (int)((Player.me.power - GameCanvas.levels[Player.me.level].power) * GameCanvas.w / (GameCanvas.levels[Player.me.level + 1].power - GameCanvas.levels[Player.me.level].power));
-            g.SetColor(6191872);
-            g.FillRect(0, GameCanvas.h - 7, GameCanvas.w, 7);
-            g.SetColor(6350080);
-            g.FillRect(0, GameCanvas.h - 5, per, 5);
-            g.SetColor(7020544);
-            g.FillRect(0, GameCanvas.h - 7, GameCanvas.w, 1);
+            per = Math.Max(0, Math.Min(GameCanvas.w, per));
+            g.SetColor(0x0b1020, 0.85f);
+            g.FillRect(0, GameCanvas.h - 10, GameCanvas.w, 10);
+            g.SetColor(0xff8c1a, 1f);
+            g.FillRect(0, GameCanvas.h - 8, per, 7);
+            g.SetColor(0xffd65a, 0.9f);
+            g.FillRect(0, GameCanvas.h - 8, per, 2);
+            g.SetColor(0xffb838, 0.7f);
+            g.FillRect(0, GameCanvas.h - 10, GameCanvas.w, 1);
             g.FillRect(0, GameCanvas.h - 1, GameCanvas.w, 1);
-            for (int i = 0; i < 10; i++)
+            g.SetColor(0x0b1020, 0.65f);
+            for (int i = 1; i < 10; i++)
             {
-                g.FillRect(i * GameCanvas.w / 10 - 1, GameCanvas.h - 7, 1, 7);
+                g.FillRect(i * GameCanvas.w / 10, GameCanvas.h - 9, 1, 8);
             }
         }
 

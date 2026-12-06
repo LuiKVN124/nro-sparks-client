@@ -37,17 +37,30 @@ public class Main : MonoBehaviour
         if (!isPC)
         {
             Screen.fullScreen = true;
-            Screen.SetResolution(720 * Screen.width / Screen.height, 720, false);
+            int targetH = Mathf.Min(Screen.height, 1080);
+            int targetW = targetH * Screen.width / Mathf.Max(Screen.height, 1);
+            Screen.SetResolution(targetW, targetH, true);
         }
         else
         {
-            Screen.SetResolution(1024, 600, false);
+            Screen.SetResolution(1280, 720, false);
         }
+        QualitySettings.antiAliasing = 4;
+        QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
+        QualitySettings.vSyncCount = 0;
+        Application.targetFrameRate = 120;
     }
 
     void Update()
     {
-
+        SoundMn.Update();
+        if (isRun && ScreenManager.instance != null && (ScreenManager.instance.w != Screen.width || ScreenManager.instance.h != Screen.height))
+        {
+            ScreenManager.instance.w = Screen.width;
+            ScreenManager.instance.h = Screen.height;
+            GameCanvas.w = Screen.width;
+            GameCanvas.h = Screen.height;
+        }
     }
 
     void OnApplicationQuit()
@@ -96,7 +109,7 @@ public class Main : MonoBehaviour
         }
         mainThreadName = "Main";
         Screen.orientation = ScreenOrientation.LandscapeLeft;
-        Application.targetFrameRate = 60;
+        Application.targetFrameRate = 120;
         Application.runInBackground = true;
         base.useGUILayout = false;
         if (isPC)

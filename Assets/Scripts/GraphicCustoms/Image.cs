@@ -426,9 +426,13 @@ namespace Assets.Scripts.GraphicCustoms
 
         public static void setTextureQuality(Texture2D texture)
         {
-            texture.anisoLevel = 0;
-            texture.filterMode = FilterMode.Point;
-            texture.mipMapBias = 0f;
+            if (texture == null)
+            {
+                return;
+            }
+            texture.anisoLevel = 4;
+            texture.filterMode = FilterMode.Bilinear;
+            texture.mipMapBias = -0.25f;
             texture.wrapMode = TextureWrapMode.Clamp;
         }
     }

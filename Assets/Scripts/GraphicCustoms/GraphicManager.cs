@@ -48,14 +48,12 @@ namespace Assets.Scripts.GraphicCustoms
                 {
                     return;
                 }
-#if UNITY_EDITOR
                 Image icon = GameCanvas.LoadImage("SmallImages/" + id);
                 if (icon != null)
                 {
                     images.Add(id, icon);
                     return;
                 }
-#endif
                 if (datas.ContainsKey(id))
                 {
                     sbyte[] array = datas[id];
