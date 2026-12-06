@@ -1,4 +1,4 @@
-name: 2. Build NRO SPARKS (iOS IPA + Windows PC)
+name: Build NRO SPARKS (iOS IPA + Windows PC)
 
 on:
   workflow_dispatch:
@@ -55,11 +55,18 @@ jobs:
           path: build/NRO_SPARKS_PC.zip
 
       - name: Upload PC .ZIP to Cloudflare Portal
-        if: ${{ github.event.inputs.upload_to_cloudflare == 'true' && secrets.NRO_AUTH_API_KEY != '' }}
+        if: ${{ github.event.inputs.upload_to_cloudflare == 'true' }}
+        env:
+          NRO_AUTH_API_KEY: ${{ secrets.NRO_AUTH_API_KEY }}
+          NRO_PORTAL_URL: ${{ secrets.NRO_PORTAL_URL }}
         run: |
-          PORTAL_URL="${{ secrets.NRO_PORTAL_URL || 'https://nro-sparks.ntd177203.workers.dev' }}"
+          if [ -z "$NRO_AUTH_API_KEY" ]; then
+            echo "Skipping upload: NRO_AUTH_API_KEY secret is empty."
+            exit 0
+          fi
+          PORTAL_URL="${NRO_PORTAL_URL:-https://nro-sparks.ntd177203.workers.dev}"
           curl -fSL -X PUT \
-            -H "X-Api-Key: ${{ secrets.NRO_AUTH_API_KEY }}" \
+            -H "X-Api-Key: $NRO_AUTH_API_KEY" \
             -H "Content-Type: application/zip" \
             --data-binary "@build/NRO_SPARKS_PC.zip" \
             "${PORTAL_URL}/api/admin/upload/NRO_SPARKS_PC.zip"
@@ -122,13 +129,11 @@ jobs:
           cd xcode_project
           ls -la
 
-          # Locate Unity-iPhone.xcodeproj (either at root or inside NRO_SPARKS subfolder)
           PROJ_PATH=$(find . -maxdepth 3 -name "Unity-iPhone.xcodeproj" | head -n 1)
           PROJ_DIR=$(dirname "$PROJ_PATH")
           cd "$PROJ_DIR"
           echo "Building Xcode project in: $(pwd)"
 
-          # Fix executable permissions on MapFileParser if present
           chmod +x MapFileParser.sh 2>/dev/null || true
 
           if [ -f "Podfile" ]; then
@@ -170,11 +175,18 @@ jobs:
           path: NRO_SPARKS.ipa
 
       - name: Upload .IPA to Cloudflare Portal
-        if: ${{ github.event.inputs.upload_to_cloudflare == 'true' && secrets.NRO_AUTH_API_KEY != '' }}
+        if: ${{ github.event.inputs.upload_to_cloudflare == 'true' }}
+        env:
+          NRO_AUTH_API_KEY: ${{ secrets.NRO_AUTH_API_KEY }}
+          NRO_PORTAL_URL: ${{ secrets.NRO_PORTAL_URL }}
         run: |
-          PORTAL_URL="${{ secrets.NRO_PORTAL_URL || 'https://nro-sparks.ntd177203.workers.dev' }}"
+          if [ -z "$NRO_AUTH_API_KEY" ]; then
+            echo "Skipping upload: NRO_AUTH_API_KEY secret is empty."
+            exit 0
+          fi
+          PORTAL_URL="${NRO_PORTAL_URL:-https://nro-sparks.ntd177203.workers.dev}"
           curl -fSL -X PUT \
-            -H "X-Api-Key: ${{ secrets.NRO_AUTH_API_KEY }}" \
+            -H "X-Api-Key: $NRO_AUTH_API_KEY" \
             -H "Content-Type: application/octet-stream" \
             --data-binary "@NRO_SPARKS.ipa" \
             "${PORTAL_URL}/api/admin/upload/NRO_SPARKS.ipa"
