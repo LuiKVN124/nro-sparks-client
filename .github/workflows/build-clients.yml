@@ -1,20 +1,16 @@
-name: Build NRO SPARKS (iOS IPA + Windows PC + Android APK)
+name: 2. Build NRO SPARKS (iOS IPA + Windows PC)
 
 on:
   workflow_dispatch:
     inputs:
       build_ios:
-        description: "Build iOS .IPA (macOS + Xcode)"
+        description: "Build iOS .IPA (Ubuntu Unity Export -> macOS Xcode)"
         type: boolean
         default: true
       build_pc:
         description: "Build Windows PC .ZIP"
         type: boolean
         default: true
-      build_android:
-        description: "Build Android .APK"
-        type: boolean
-        default: false
       upload_to_cloudflare:
         description: "Auto-upload builds to Cloudflare R2 Portal"
         type: boolean
@@ -28,8 +24,6 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-        with:
-          lfs: true
 
       - uses: actions/cache@v4
         with:
@@ -37,7 +31,7 @@ jobs:
           key: Library-Win64-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: Library-Win64-
 
-      - name: Build StandaloneWindows64 with Unity
+      - name: Build StandaloneWindows64 with Unity 2022.3.62f1
         uses: game-ci/unity-builder@v4
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
@@ -46,12 +40,12 @@ jobs:
         with:
           targetPlatform: StandaloneWindows64
           unityVersion: 2022.3.62f1
-          buildMethod: SparksCloudBuild.BuildWindowsPC
+          buildName: NRO_SPARKS
           buildsPath: build
 
       - name: Zip Windows PC Build
         run: |
-          cd build/WindowsPC
+          cd build/StandaloneWindows64
           zip -r ../NRO_SPARKS_PC.zip .
           ls -lh ../NRO_SPARKS_PC.zip
 
@@ -69,16 +63,15 @@ jobs:
             -H "Content-Type: application/zip" \
             --data-binary "@build/NRO_SPARKS_PC.zip" \
             "${PORTAL_URL}/api/admin/upload/NRO_SPARKS_PC.zip"
+          echo ""
 
-  build-ios-ipa:
-    name: Build iOS Unsigned .IPA (macOS + Xcode)
+  export-ios-xcode:
+    name: Stage 1 - Export iOS Xcode Project (Unity Linux)
     if: ${{ github.event.inputs.build_ios == 'true' || github.event_name != 'workflow_dispatch' }}
-    runs-on: macos-14
-    timeout-minutes: 90
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-        with:
-          lfs: true
 
       - uses: actions/cache@v4
         with:
@@ -86,7 +79,7 @@ jobs:
           key: Library-iOS-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: Library-iOS-
 
-      - name: Export Xcode Project with Unity
+      - name: Export Xcode Project with Unity 2022.3.62f1
         uses: game-ci/unity-builder@v4
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
@@ -95,31 +88,86 @@ jobs:
         with:
           targetPlatform: iOS
           unityVersion: 2022.3.62f1
-          buildMethod: SparksCloudBuild.BuildIOS
+          buildName: NRO_SPARKS
           buildsPath: build
 
-      - name: Build Unsigned .app & Package NRO_SPARKS.ipa
+      - name: Compress Xcode Project for macOS Stage
+        run: |
+          tar -czf build/iOS-Xcode.tar.gz -C build/iOS .
+          ls -lh build/iOS-Xcode.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-xcode-project
+          path: build/iOS-Xcode.tar.gz
+          retention-days: 1
+
+  package-ios-ipa:
+    name: Stage 2 - Compile & Package Unsigned .IPA (macOS + Xcode)
+    needs: export-ios-xcode
+    runs-on: macos-14
+    timeout-minutes: 45
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios-xcode-project
+          path: xcode_stage
+
+      - name: Extract Xcode Project & Build Unsigned NRO_SPARKS.ipa
         shell: bash
         run: |
           set -euo pipefail
-          cd build/iOS
+          mkdir -p xcode_project
+          tar -xzf xcode_stage/iOS-Xcode.tar.gz -C xcode_project
+          cd xcode_project
+          ls -la
+
+          # Locate Unity-iPhone.xcodeproj (either at root or inside NRO_SPARKS subfolder)
+          PROJ_PATH=$(find . -maxdepth 3 -name "Unity-iPhone.xcodeproj" | head -n 1)
+          PROJ_DIR=$(dirname "$PROJ_PATH")
+          cd "$PROJ_DIR"
+          echo "Building Xcode project in: $(pwd)"
+
+          # Fix executable permissions on MapFileParser if present
+          chmod +x MapFileParser.sh 2>/dev/null || true
+
           if [ -f "Podfile" ]; then
             pod install
-            xcodebuild -workspace Unity-iPhone.xcworkspace -scheme Unity-iPhone -configuration Release -sdk iphoneos -derivedDataPath DerivedData CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO build
+            xcodebuild -workspace Unity-iPhone.xcworkspace \
+              -scheme Unity-iPhone \
+              -configuration Release \
+              -sdk iphoneos \
+              -derivedDataPath DerivedData \
+              CODE_SIGN_IDENTITY="" \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGNING_ALLOWED=NO \
+              AD_HOC_CODE_SIGNING_ALLOWED=YES \
+              build
           else
-            xcodebuild -project Unity-iPhone.xcodeproj -scheme Unity-iPhone -configuration Release -sdk iphoneos -derivedDataPath DerivedData CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO build
+            xcodebuild -project Unity-iPhone.xcodeproj \
+              -scheme Unity-iPhone \
+              -configuration Release \
+              -sdk iphoneos \
+              -derivedDataPath DerivedData \
+              CODE_SIGN_IDENTITY="" \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGNING_ALLOWED=NO \
+              AD_HOC_CODE_SIGNING_ALLOWED=YES \
+              build
           fi
+
           APP_PATH=$(find DerivedData/Build/Products/Release-iphoneos -maxdepth 2 -name "*.app" | head -n 1)
-          mkdir -p ipa_stage/Payload
-          cp -R "$APP_PATH" ipa_stage/Payload/
-          cd ipa_stage
-          zip -r -y ../../NRO_SPARKS.ipa Payload
-          ls -lh ../../NRO_SPARKS.ipa
+          echo "Found .app: $APP_PATH"
+          mkdir -p ipa_out/Payload
+          cp -R "$APP_PATH" ipa_out/Payload/
+          cd ipa_out
+          zip -r -y "$GITHUB_WORKSPACE/NRO_SPARKS.ipa" Payload
+          ls -lh "$GITHUB_WORKSPACE/NRO_SPARKS.ipa"
 
       - uses: actions/upload-artifact@v4
         with:
           name: NRO_SPARKS-iOS-IPA
-          path: build/NRO_SPARKS.ipa
+          path: NRO_SPARKS.ipa
 
       - name: Upload .IPA to Cloudflare Portal
         if: ${{ github.event.inputs.upload_to_cloudflare == 'true' && secrets.NRO_AUTH_API_KEY != '' }}
@@ -128,42 +176,6 @@ jobs:
           curl -fSL -X PUT \
             -H "X-Api-Key: ${{ secrets.NRO_AUTH_API_KEY }}" \
             -H "Content-Type: application/octet-stream" \
-            --data-binary "@build/NRO_SPARKS.ipa" \
+            --data-binary "@NRO_SPARKS.ipa" \
             "${PORTAL_URL}/api/admin/upload/NRO_SPARKS.ipa"
-
-  build-android-apk:
-    name: Build Android .APK
-    if: ${{ github.event.inputs.build_android == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          lfs: true
-
-      - name: Build Android APK with Unity
-        uses: game-ci/unity-builder@v4
-        env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-        with:
-          targetPlatform: Android
-          unityVersion: 2022.3.62f1
-          buildMethod: SparksCloudBuild.BuildAndroid
-          buildsPath: build
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: NRO_SPARKS-Android-APK
-          path: build/Android/NRO_SPARKS.apk
-
-      - name: Upload .APK to Cloudflare Portal
-        if: ${{ github.event.inputs.upload_to_cloudflare == 'true' && secrets.NRO_AUTH_API_KEY != '' }}
-        run: |
-          PORTAL_URL="${{ secrets.NRO_PORTAL_URL || 'https://nro-sparks.ntd177203.workers.dev' }}"
-          curl -fSL -X PUT \
-            -H "X-Api-Key: ${{ secrets.NRO_AUTH_API_KEY }}" \
-            -H "Content-Type: application/vnd.android.package-archive" \
-            --data-binary "@build/Android/NRO_SPARKS.apk" \
-            "${PORTAL_URL}/api/admin/upload/NRO_SPARKS.apk"
+          echo ""
