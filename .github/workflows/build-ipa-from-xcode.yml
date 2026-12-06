@@ -15,7 +15,7 @@ on:
 jobs:
   build-ipa:
     name: Compile & Package Unsigned NRO_SPARKS.ipa (macOS + Xcode)
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 60
     permissions:
       contents: write
