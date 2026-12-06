@@ -1,0 +1,130 @@
+name: Build iOS .IPA from Exported Xcode Project (macOS-14)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "GitHub Release tag containing iOS-Xcode.tar.gz"
+        required: false
+        default: "xcode-stage"
+      upload_to_cloudflare:
+        description: "Auto-upload NRO_SPARKS.ipa to Cloudflare R2 Portal"
+        type: boolean
+        default: true
+
+jobs:
+  build-ipa:
+    name: Compile & Package Unsigned NRO_SPARKS.ipa (macOS + Xcode)
+    runs-on: macos-14
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - name: Download Exported Xcode Project from GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p xcode_stage xcode_project
+          gh release download "${{ github.event.inputs.release_tag || 'xcode-stage' }}" \
+            --repo "${{ github.repository }}" \
+            --pattern "iOS-Xcode.tar.gz*" \
+            --dir xcode_stage
+          ls -lh xcode_stage
+          if ls xcode_stage/iOS-Xcode.tar.gz.part* 1>/dev/null 2>&1; then
+            cat xcode_stage/iOS-Xcode.tar.gz.part* | tar -xzf - -C xcode_project
+          else
+            tar -xzf xcode_stage/iOS-Xcode.tar.gz -C xcode_project
+          fi
+          ls -la xcode_project
+
+      - name: Build Unsigned .app & Package NRO_SPARKS.ipa with Xcode
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd xcode_project
+          PROJ_PATH=$(find . -maxdepth 3 -name "Unity-iPhone.xcodeproj" | head -n 1)
+          PROJ_DIR=$(dirname "$PROJ_PATH")
+          cd "$PROJ_DIR"
+          echo "Building Xcode project in: $(pwd)"
+
+          chmod +x MapFileParser.sh 2>/dev/null || true
+          find . -name "*.sh" -exec chmod +x {} \; 2>/dev/null || true
+
+          if [ -f "Podfile" ]; then
+            pod install
+            xcodebuild -workspace Unity-iPhone.xcworkspace \
+              -scheme Unity-iPhone \
+              -configuration Release \
+              -sdk iphoneos \
+              -derivedDataPath DerivedData \
+              CODE_SIGN_IDENTITY="" \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGNING_ALLOWED=NO \
+              AD_HOC_CODE_SIGNING_ALLOWED=YES \
+              build
+          else
+            xcodebuild -project Unity-iPhone.xcodeproj \
+              -scheme Unity-iPhone \
+              -configuration Release \
+              -sdk iphoneos \
+              -derivedDataPath DerivedData \
+              CODE_SIGN_IDENTITY="" \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGNING_ALLOWED=NO \
+              AD_HOC_CODE_SIGNING_ALLOWED=YES \
+              build
+          fi
+
+          APP_PATH=$(find DerivedData/Build/Products/Release-iphoneos -maxdepth 2 -name "*.app" | head -n 1)
+          echo "Found built .app: $APP_PATH"
+          mkdir -p ipa_out/Payload
+          cp -R "$APP_PATH" ipa_out/Payload/
+          cd ipa_out
+          zip -r -y "$GITHUB_WORKSPACE/NRO_SPARKS.ipa" Payload
+          ls -lh "$GITHUB_WORKSPACE/NRO_SPARKS.ipa"
+
+      - name: Upload NRO_SPARKS.ipa as Workflow Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NRO_SPARKS-iOS-IPA
+          path: NRO_SPARKS.ipa
+
+      - name: Attach NRO_SPARKS.ipa to GitHub Release (latest-builds)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! gh release view latest-builds --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release create latest-builds --repo "${{ github.repository }}" --title "NRO SPARKS Latest Builds (iOS IPA & Windows PC)" --notes "Automated builds for Rồng Thần Tiểu Ly SPARKS Online"
+          fi
+          gh release upload latest-builds NRO_SPARKS.ipa --repo "${{ github.repository }}" --clobber
+
+      - name: Upload NRO_SPARKS.ipa to Cloudflare R2 Portal
+        if: ${{ github.event.inputs.upload_to_cloudflare == 'true' }}
+        env:
+          NRO_AUTH_API_KEY: ${{ secrets.NRO_AUTH_API_KEY }}
+          NRO_PORTAL_URL: ${{ secrets.NRO_PORTAL_URL }}
+        run: |
+          if [ -z "$NRO_AUTH_API_KEY" ]; then
+            echo "Skipping Cloudflare upload: missing NRO_AUTH_API_KEY"
+            exit 0
+          fi
+          PORTAL_URL="${NRO_PORTAL_URL:-https://nro-sparks.ntd177203.workers.dev}"
+          # Cloudflare Workers PUT body limit is 100 MB on Free plan; if larger, register GitHub Release direct download URL!
+          SIZE=$(stat -f%z NRO_SPARKS.ipa)
+          echo "IPA size: $SIZE bytes"
+          if [ "$SIZE" -lt 95000000 ]; then
+            curl -fSL -X PUT \
+              -H "X-Api-Key: $NRO_AUTH_API_KEY" \
+              -H "Content-Type: application/octet-stream" \
+              --data-binary "@NRO_SPARKS.ipa" \
+              "${PORTAL_URL}/api/admin/upload/NRO_SPARKS.ipa"
+          else
+            GH_IPA_URL="https://github.com/${{ github.repository }}/releases/download/latest-builds/NRO_SPARKS.ipa"
+            echo "IPA > 95 MB, updating Cloudflare Portal ipa_url -> $GH_IPA_URL"
+            curl -fSL -X POST \
+              -H "X-Api-Key: $NRO_AUTH_API_KEY" \
+              -H "Content-Type: application/json" \
+              -d "{\"ipa_url\":\"$GH_IPA_URL\"}" \
+              "${PORTAL_URL}/api/admin/config"
+          fi
+          echo ""
